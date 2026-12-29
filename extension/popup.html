@@ -1,0 +1,11 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>拾遗</title>
+<link rel="stylesheet" href="style.css">
+<body class="popup">
+<header><h1><img src="48.png" alt="">拾遗</h1><button id="library">打开资料库 ↗</button></header>
+<nav><button id="collect" aria-pressed="true">保存当前页</button><button id="find" aria-pressed="false">搜以前存的</button></nav>
+<button id="video" class="videoEntry">视频转文字 <span>读取字幕 · 本地转写 ↗</span></button>
+<main id="editor">正在读取当前页…</main>
+<main id="lookup" hidden><input id="query" type="search" placeholder="搜索片段、项目、站点" aria-label="搜索"><section id="results"></section></main>
+<footer id="notice" role="status"></footer>
+<script type="module" src="popup.mjs"></script>
+</body></html>

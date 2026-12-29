@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>资料库 · 拾遗</title><link rel="icon" href="32.png"><link rel="stylesheet" href="style.css">
+<body class="library">
+<aside>
+  <h1><img src="48.png" alt="">拾遗 <small>SHIYI</small></h1>
+  <div id="projects"></div>
+  <div class="bottom">
+    <button id="video">视频转文字</button>
+    <button id="demo">浏览示例</button>
+    <button id="backup">备份与迁移</button>
+    <div class="local"><i></i>仅保存在本机</div>
+  </div>
+</aside>
+<main>
+  <header>
+    <label class="search"><input id="query" type="search" placeholder="搜摘录、视频全文、备注或项目" aria-label="搜索"><kbd>/</kbd></label>
+    <button class="primary" id="add">粘贴或新建</button>
+  </header>
+  <div class="heading"><h2></h2><span id="total"></span>
+    <select id="site" aria-label="按站点筛选"></select>
+    <select id="type" aria-label="按类型筛选"><option value="">全部类型</option><option>网页摘录</option><option>视频文字稿</option><option>时间点</option><option>链接</option><option>纯文字</option></select>
+  </div>
+  <div id="banner" hidden>示例模式 · 仅供体验，不会写入个人资料库 <button>退出示例</button></div>
+  <section id="results"></section>
+</main>
+<dialog id="modal"><header><h3></h3><button id="close" aria-label="关闭"></button></header><div id="panel"></div></dialog>
+<footer id="notice" role="status"></footer>
+<script type="module" src="library.mjs"></script>
+</body></html>
