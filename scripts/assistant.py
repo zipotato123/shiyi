@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.request import urlopen
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import sys
+import json
 
 base = Path(__file__).resolve().parents[1]
 inputs = {
@@ -29,7 +30,8 @@ def build(folder):
         if sha256(path.read_bytes()).hexdigest()!=digest:
             raise ValueError("SHA256 mismatch: "+name)
     (base/'dist').mkdir(exist_ok=True)
-    output=base/'dist'/'shiyi-v0.2.0-ai-win-x64.zip'
+    version=json.loads((base/'extension/manifest.json').read_text(encoding='utf8'))['version']
+    output=base/'dist'/f'shiyi-v{version}-ai-win-x64.zip'
     with ZipFile(output,'w') as z:
         def add(name,data):
             info=ZipInfo(name,(2026,1,1,0,0,0))

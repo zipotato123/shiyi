@@ -3,6 +3,36 @@ import assert from 'node:assert/strict'
 import {validateScript,clock,parseCaptions,exportScript,matching} from '../extension/transcript.mjs'
 import {empty,save,index,search,jump} from '../extension/model.mjs'
 import {merge,validate,backup,markdown} from '../extension/backup.mjs'
+import {biliLink} from '../extension/bili.mjs'
+import {transcribe,audibleSpans} from '../extension/media.mjs'
+test('静音不送识别，长停顿两侧保留上下文和原始偏移',()=>{
+  const samples=new Float32Array(160000)
+  assert.deepEqual([...audibleSpans(samples)],[])
+  samples[16000]=1
+  samples[32000]=-.4
+  samples[144000]=.1
+  assert.deepEqual([...audibleSpans(samples)],[[8000,40001],[136000,152001]])
+})
+test('B 站完整链接仅保留视频标识和分集',()=>{
+  const link='https://www.bilibili.com/video/BV1xx411c7mD/'
+  assert.equal(biliLink(link+'?trackid=abc&vd_source=123&p=2&t=59#x'),link+'?p=2')
+  assert.equal(biliLink(link+'?spm_id_from=test'),link)
+  assert.equal(biliLink('https://www.bilibili.com/video/av123'),'https://www.bilibili.com/video/av123/')
+  for(const bad of ['abc',link+'?p=0',link+'other',link.replace('www.','user@www.'),
+    link.replace('.com','.com.example.org'),link.replace('https:','http:')])
+    assert.equal(biliLink(bad),'')
+})
+test('未配对不启动网页播放',async()=>{
+  let started=false
+  const run=code=>transcribe(()=>{started=true},code,'zh',new AbortController().signal,()=>{})
+  await assert.rejects(run('bad'),/连接码/)
+  const old=globalThis.fetch
+  try{
+    globalThis.fetch=async()=>new Response(JSON.stringify({error:'未授权'}),{status:403})
+    await assert.rejects(run('000000000000'),/未授权/)
+    assert.equal(started,false)
+  }finally{globalThis.fetch=old}
+})
 const vtt='WEBVTT\n\nNOTE intro\n\n1\n00:00.000 --> 00:02.300 align:start\n<b>海报</b>导出\n\npart2\n00:02.300 --> 00:05.123\n透明度 &amp; PNG'
 const transcript=parseCaptions(vtt,'track',1)
 const base={title:'讲义',text:'',note:'',names:['期末'],seconds:null,url:'https://www.bilibili.com/video/BV1xx411c7mD/?p=2'}

@@ -13,14 +13,14 @@ name = "shiyi-v" + version
 extension_files = """
 manifest.json LICENSE 16.png 32.png 48.png 128.png folio.svg
 library.html popup.html style.css backup.mjs capture.mjs editor.mjs
-media.mjs studio.mjs transcript.mjs
+media.mjs studio.mjs transcript.mjs bili.mjs audio.mjs demux.mjs MPL.txt
 library.mjs model.mjs popup.mjs storage.mjs transfer.mjs ui.mjs
 """.split()
 source_files = """
 LICENSE README.md CONTRIBUTING.md docs/DATA.md docs/PRIVACY.md docs/TESTS.md
 .github/ISSUE_TEMPLATE/bug.md .github/ISSUE_TEMPLATE/feature.md
 scripts/assistant.py local/bridge.py local/start.cmd local/使用说明.txt
-tests/video.py tests/upgrade.py tests/transcript.test.mjs
+tests/video.py tests/player.py tests/upgrade.py tests/transcript.test.mjs
 scripts/package.py tests/browser.py tests/performance.mjs tests/model.test.mjs
 """.split()
 if (ext/"LICENSE").read_bytes() != (base/"LICENSE").read_bytes():

@@ -207,6 +207,9 @@ dialog.studio{width:min(850px,96vw);padding:24px 30px;scrollbar-gutter:stable}
 #filename,#recordInfo,#tips{font-size:12px;color:var(--muted)}
 #filename{flex:1;min-width:100px}
 #assistant .tools{margin:12px 0}
+#online{background:var(--wash);border-radius:12px;padding:12px}
+#online small{flex:1;min-width:180px}
+#connect{margin-top:4px}
 #player{display:block;margin:12px auto 0;max-height:175px;width:100%;background:#102e27;border-radius:10px}
 #progress:not(:empty){padding:10px 0 0}
 #progress:not(.error){color:var(--pine)}

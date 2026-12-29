@@ -1,8 +1,8 @@
 import {jump,check} from './model.mjs'
-import {scriptFrom,clean} from './transcript.mjs'
+import {scriptFrom,clean,parseCaptions,clock} from './transcript.mjs'
 
 // The activeTab grant is scoped to the tab where the user invoked the popup.
-async function inTab(tabId,func,...args){
+export async function inTab(tabId,func,...args){
   const [{result}]=await chrome.scripting.executeScript({target:{tabId},func,args})
   return result
 }
@@ -10,7 +10,7 @@ export async function inspect(tabId){
   const page=await inTab(tabId,()=>{
     if(!/^https?:$/.test(location.protocol))return null
     return {title:document.title,url:location.href,videos:Array.from(document.querySelectorAll('video'),video=>({
-      position:Math.floor(video.currentTime||0),
+      position:Math.floor(video.currentTime||0),duration:video.duration||0,
       tracks:Array.from(video.textTracks,(track,index)=>({
         index,kind:track.kind,language:track.language,label:track.label,active:track.mode==='showing'
       })).filter(t=>['subtitles','captions'].includes(t.kind))
@@ -94,33 +94,47 @@ async function post(path,code,signal,body,language='zh'){
   check(res.ok,data.error||'转写助手未响应')
   return data
 }
-export async function transcribe(blob,code,language,signal,status){
+// Whisper can invent repeated sentences over long, nearly silent gaps.
+// Keep a half-second of context and return offsets on the original clock.
+export function* audibleSpans(samples){
+  let first=-1,last=0
+  for(let i=0;i<samples.length;i++){
+    if(Math.abs(samples[i])<=10/32767)continue
+    if(first>=0 && i-last>48000){
+      yield [first,last+8000]
+      first=-1
+    }
+    if(first<0)first=Math.max(0,i-8000)
+    last=i+1
+  }
+  if(first>=0)yield [first,Math.min(samples.length,last+8000)]
+}
+export async function transcribe(source,code,language,signal,status,video=0,offset=0){
   check(/^[0-9a-f]{12}$/.test(code),'请输入本次助手窗口显示的 12 位连接码')
-  check(blob?.size && blob.size<=512*1024*1024,'请选择 512 MiB 以内的音视频，较大的视频请先导出音轨')
+  check(source,'请关联本地文件、连接 B 站视频或先录制标签页音频')
   status('正在连接本机助手…')
   check((await post('pair',code,signal)).ready,'助手版本不兼容')
+  const blob=typeof source==='function'?await source():source
+  check(blob?.size,'没有读取到音频')
   status('正在提取音频…')
-  let buffer
-  try{
-    const ctx=new OfflineAudioContext(1,1,16000)
-    buffer=await ctx.decodeAudioData(await blob.arrayBuffer())
-  }catch{throw Error('当前浏览器不能解码这个音轨，请使用 WAV、MP3 或 WebM 音频重试')}
-  signal.throwIfAborted()
-  check(buffer.duration>=.5 && buffer.duration<=7200,'请使用 0.5 秒至 2 小时的音频')
-  const pcm=new Int16Array(buffer.length)
-  const channels=Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i))
-  let peak=0
-  for(let i=0;i<pcm.length;i++){
-    let sum=0
-    for(const channel of channels)sum+=channel[i]
-    pcm[i]=Math.round(Math.max(-1,Math.min(1,sum/channels.length))*32767)
-    peak=Math.max(peak,Math.abs(pcm[i]))
+  const {slices}=await import('./audio.mjs')
+  const cues=[]
+  let audible=false
+  for await(const {samples,start} of slices(blob,signal)){
+    signal.throwIfAborted()
+    for(const [from,to] of audibleSpans(samples)){
+      const pcm=new Int16Array(Math.max(to-from,8000))
+      for(let i=from;i<to;i++)pcm[i-from]=Math.round(Math.max(-1,Math.min(1,samples[i]))*32767)
+      audible=true
+      const base=offset+start*1000+Math.round(from/16)
+      status('本机 Whisper 正在识别 '+clock(base)+' – '+clock(base+Math.ceil(pcm.length/16))+' · 已识别 '+cues.length+' 句')
+      const {srt}=await post('speech',code,signal,pcm,language)
+      if(srt?.trim())cues.push(...parseCaptions(srt,'ai',video,base).cues)
+    }
   }
-  check(peak>10,'音频几乎无声，请检查播放音量和共享音频选项')
-  status('本机 Whisper 正在识别 '+Math.ceil(buffer.duration)+' 秒音频，请保持窗口打开…')
-  const {srt}=await post('speech',code,signal,pcm,language)
-  check(srt?.trim(),'没有识别到语音，请检查语言和音量')
-  return srt
+  check(audible,'音频几乎无声，请检查播放音量和共享音频选项')
+  check(cues.length,'没有识别到语音，请检查语言和音量')
+  return scriptFrom(cues,'ai',video)
 }
 
 // Capture only the user-selected browser tab. No video frames are stored or sent.

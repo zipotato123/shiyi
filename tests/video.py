@@ -118,6 +118,11 @@ def ai(p,folder,file,channel='chromium'):
         a.click('#video')
         a.click('#useAI')
         a.set_input_files('#media',file)
+        large=file.stat().st_size>512*1024*1024
+        if large:
+            a.locator('#media').evaluate("""el=>{
+              el.files[0].arrayBuffer=()=>{throw Error('Unexpected whole-file read')}
+            }""")
         a.fill('#code','000000000000')
         a.click('#run')
         print('connection check:')
@@ -144,6 +149,9 @@ def ai(p,folder,file,channel='chromium'):
         t=a.evaluate('document.querySelector("#player").currentTime')
         print('player seek',start,t)
         assert start>0 and abs(t-start)<1.2
+        if large and '--two-parts' in sys.argv:
+            assert start>=120
+            assert int(a.locator('.cue').first.get_attribute('data-ms'))<120000
         a.click('#close')
         b.set_offline(True)
         a.reload()

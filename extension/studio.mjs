@@ -2,6 +2,7 @@ import {inspect,readTrack,bindPage,seek,transcribe,recordTab} from './media.mjs'
 import {clock,time as parseClock,methods,parseCaptions,exportScript,matching,fold,validateScript} from './transcript.mjs'
 import {check,parseTime,citation} from './model.mjs'
 import {button,el,marked} from './ui.mjs'
+import {biliLink,connectBili,recordBili} from './bili.mjs'
 
 const mediaById=new Map()
 export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
@@ -16,7 +17,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
   panel.innerHTML=`
     <div class="videoMeta">
       <label>标题<input id="film" placeholder="视频标题" maxlength="1024"></label>
-      <label>原链接<input id="address" placeholder="可留空，稍后关联本地文件"></label>
+      <div><label for="address">原链接</label><div class="tools"><input id="address" placeholder="粘贴 B 站视频链接，或留空"><button id="connect" type="button">连接 B 站</button></div></div>
     </div>
     <div id="ingest">
       <div id="trackBox">
@@ -34,6 +35,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
           <select id="language" aria-label="识别语言"><option value="zh">中文</option><option value="auto">自动检测</option><option value="en">英语</option><option value="ja">日语</option></select>
           <button id="record">录制标签页音频</button>
         </div>
+        <div class="tools" id="online" hidden><button id="fromBili" class="primary">从头播放并转写</button><small>只读取此视频音轨。若未自动播放，请在 B 站点播放并保持原速。</small></div>
         <label id="baseLabel" hidden>录制开始时的视频位置<input id="offset" value="00:00" placeholder="分:秒"></label>
         <p id="recordInfo">录制时请选择标签页并分享音频。请从开头以正常速度连续播放，或手填起始位置。</p>
       </div>
@@ -44,6 +46,8 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     </div>
     <video id="player" controls hidden preload="metadata"></video>
     <div id="progress" role="status"></div>
+    <button id="partial" hidden>只转写已播放部分</button>
+    <button id="interrupt" class="quiet" hidden>取消转写</button>
     <div id="timeline" hidden>
       <div class="tools scriptTop"><strong id="summary"></strong><input type="search" id="within" placeholder="在文字稿中搜索" maxlength="160" aria-label="在文字稿中搜索">
       <button id="txt">TXT</button><button id="srt">SRT</button></div>
@@ -98,6 +102,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     recording=null
     get('#baseLabel').hidden=true
     attach(media)
+    if(!script)mode(!get('#assistant').hidden)
   }
   const copy=async text=>{
     try{await navigator.clipboard.writeText(text);status('已复制')}
@@ -208,6 +213,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     modal.scrollTop=0
     get('#timeline').hidden=false
     get('#ingest').hidden=true
+    get('#connect').hidden=true
     get('#run').hidden=true
     get('#saveScript').textContent=initial?'保存修改':'保存文字稿'
     status(script.method==='ai'?'AI 可能听错，请核对专有名词和分句位置。':'')
@@ -245,7 +251,9 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     get('#useAI').ariaPressed=String(ai)
     get('#useFile').ariaPressed=String(!ai)
     get('#files').hidden=ai
-    get('#assistant').hidden=get('#run').hidden=!ai
+    get('#assistant').hidden=!ai
+    get('#run').hidden=!ai||(!get('#online').hidden&&!media&&!recording)
+    get('#recordInfo').hidden=!get('#online').hidden
   }
   get('#useAI').onclick=()=>mode(true)
   get('#useFile').onclick=()=>mode(false)
@@ -273,7 +281,9 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
         record.textContent='重新录制'
         get('#filename').textContent='已录制 '+(blob.size/1048576).toFixed(2)+' MiB 音频'
         get('#run').disabled=false
+        get('#run').hidden=false
         get('#media').disabled=get('#useFile').disabled=false
+        get('#connect').disabled=get('#fromBili').disabled=false
         status('录音完成，请核对起始位置，再开始转写。')
       },signal)
       for(const el of tools.querySelectorAll('button,select'))el.disabled=true
@@ -283,30 +293,68 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
       media=null
       player.hidden=true
       get('#baseLabel').hidden=false
+      get('#recordInfo').hidden=false
       get('#run').disabled=get('#media').disabled=get('#useFile').disabled=true
+      get('#connect').disabled=get('#fromBili').disabled=true
       record.textContent='停止录制'
       status('录制中 · 回到视频标签播放，完成后点停止录制。')
     }catch(e){status(e.name==='NotAllowedError'?'已取消共享或未授权录制':e.message,true)}
     finally{record.disabled=false}
   }
-  get('#run').onclick=()=>run(async()=>{
-    const offset=recording?(parseTime(get('#offset').value.trim())||0)*1000:0
-    const text=await transcribe(recording||media,get('#code').value.trim(),get('#language').value,signal,status)
-    present(parseCaptions(text,'ai',videoIndex(),offset))
-    recording=null
-    dirty=true
-  })
+  function recognize(online){
+    return run(async()=>{
+      if(online)check(page&&biliLink(url.value.trim())===biliLink(page.url),'链接已更改，请重新连接 B 站')
+      const offset=!online&&recording?(parseTime(get('#offset').value.trim())||0)*1000:0
+      const cancel=get('#interrupt'),job=new AbortController()
+      const abort=()=>job.abort(Error('已取消转写'))
+      signal.addEventListener('abort',abort,{once:true})
+      cancel.onclick=abort
+      cancel.hidden=cancel.disabled=false
+      try{
+        const partial=get('#partial')
+        let excerpt=false
+        const source=online?()=>recordBili(page,videoIndex(),job.signal,status,finish=>{
+          partial.hidden=partial.disabled=false
+          partial.onclick=()=>{partial.hidden=true;excerpt=true;finish()}
+        }).finally(()=>{partial.hidden=true;partial.onclick=null}):recording||media
+        const result=await transcribe(source,get('#code').value.trim(),get('#language').value,job.signal,status,videoIndex(),offset)
+        job.signal.throwIfAborted()
+        if(online){
+          media=null
+          player.pause()
+          player.removeAttribute('src')
+          player.load()
+          player.hidden=true
+          get('#filename').textContent='播放来源 · B 站'
+        }
+        present(result)
+        if(excerpt)status('仅转写了已播放部分，请校对后保存。')
+        recording=null
+        dirty=true
+      }finally{
+        cancel.hidden=true
+        signal.removeEventListener('abort',abort)
+      }
+    })
+  }
+  get('#run').onclick=()=>recognize(false)
+  get('#fromBili').onclick=()=>recognize(true)
 
   function videoIndex(){return Number(get('#videoIndex')?.value||0)}
   const trackInfo=get('#trackInfo'),tools=get('#trackTools')
   function listTracks(){
     const video=page.videos[videoIndex()]
+    const bili=!!biliLink(page.url)
+    get('#online').hidden=!bili
+    get('#fromBili').textContent=video.duration?'从头播放并转写 · '+clock(video.duration*1000):'从头播放并转写'
     get('#offset').value=clock(video.position*1000)
     tools.querySelectorAll('.track').forEach(n=>n.remove())
     if(!video.tracks.length){
-      trackInfo.textContent='没有可读的字幕轨。可导入已有字幕，或使用本地 AI 转写。'
+      trackInfo.textContent=bili?'已连接 B 站 · 未发现可读的标准字幕，可用本地 AI 转写或导入字幕。':'没有可读的字幕轨。可导入已有字幕，或使用本地 AI 转写。'
+      if(bili)mode(true)
       return
     }
+    mode(false)
     trackInfo.textContent='找到 '+video.tracks.length+' 条字幕轨，选择语言后读取，无需转写。'
     const tracks=el('select','track')
     tracks.ariaLabel='字幕语言'
@@ -318,22 +366,35 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
       present(await readTrack(page,videoIndex(),Number(tracks.value)))
     }),'primary track'))
   }
-  trackInfo.textContent='从视频网页打开拾遗 → 视频转文字，可直接读取已有字幕。'
+  function showPage(value){
+    page=value
+    tools.replaceChildren()
+    film.value=page.title
+    url.value=biliLink(page.url)||page.url
+    bindPage(url.value,page.tabId)
+    if(!page.videos.length){trackInfo.textContent='主页面没有可读的视频，可以手动导入字幕或选择音视频。';return}
+    const videos=el('select')
+    videos.id='videoIndex'
+    videos.hidden=page.videos.length===1
+    videos.ariaLabel='选择视频'
+    page.videos.forEach((v,i)=>videos.append(new Option('视频 '+(i+1)+' · '+clock(v.position*1000),i)))
+    videos.onchange=listTracks
+    tools.append(videos)
+    listTracks()
+  }
+  get('#connect').onclick=()=>run(async()=>{
+    status('正在打开 B 站并检查字幕，请留意浏览器的授权提示…')
+    const connected=await connectBili(url.value.trim(),signal)
+    if(signal.aborted)return
+    showPage(connected)
+    status('')
+  })
+  trackInfo.textContent='粘贴 B 站完整视频链接后点「连接 B 站」，或从视频网页的拾遗图标进入。'
   if(tabId){
     try{
-      page=await inspect(tabId)
-      if(signal.aborted||script||!page||busy||stop)return
-      film.value=page.title
-      url.value=page.url
-      bindPage(page.url,page.tabId)
-      if(!page.videos.length){trackInfo.textContent='主页面没有可读的视频，可以手动导入字幕或选择音视频。';return}
-      const videos=el('select')
-      videos.id='videoIndex'
-      videos.ariaLabel='选择视频'
-      page.videos.forEach((v,i)=>videos.append(new Option('视频 '+(i+1)+' · '+clock(v.position*1000),i)))
-      videos.onchange=listTracks
-      tools.append(videos)
-      listTracks()
+      const current=await inspect(tabId)
+      if(signal.aborted||script||!current||busy||stop)return
+      showPage(current)
     }catch{trackInfo.textContent='无法访问原播放器，可以手动导入字幕或选择音视频。'}
   }
 }

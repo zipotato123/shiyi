@@ -96,14 +96,19 @@ class Handler(BaseHTTPRequestHandler):
             LOCK.release()
 
 
+class LocalServer(ThreadingHTTPServer):
+    # Windows permits multiple listeners with SO_REUSEADDR, confusing pairing.
+    allow_reuse_address = os.name != 'nt'
+
+
 if __name__ == '__main__':
     if not CLI.is_file() or not MODEL.is_file():
         raise SystemExit('Missing engine files. Please extract the entire ZIP.')
     try:
-        server = ThreadingHTTPServer((HOST,PORT),Handler)
+        server = LocalServer((HOST,PORT),Handler)
     except OSError:
         raise SystemExit('Port 17643 is busy. Close the previous assistant before starting a new one.')
-    print('Shiyi 0.2  |  Whisper local  |  127.0.0.1:17643')
+    print('Shiyi 0.2.1  |  Whisper local  |  127.0.0.1:17643')
     print('Connection code / 连接码: '+CODE,flush=True)
     print('Keep this window open. Press Ctrl+C to stop.',flush=True)
     try:
