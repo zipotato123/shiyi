@@ -8,7 +8,7 @@ ext=base/'catalog'
 out=base/'dist'
 out.mkdir(exist_ok=True)
 tag='shiyi-v'+json.loads((ext/'manifest.json').read_text(encoding='utf8'))['version']
-files='manifest.json LICENSE app.css app.mjs core.mjs demo.mjs icons.mjs transfer.mjs library.html popup.html popup.mjs 16.png 32.png 48.png 128.png'.split()
+files='manifest.json LICENSE app.css app.mjs core.mjs find.mjs demo.mjs icons.mjs transfer.mjs library.html popup.html popup.mjs 16.png 32.png 48.png 128.png'.split()
 def icon(n):
     def chunk(k,data):
         return struct.pack('>I',len(data))+k+data+struct.pack('>I',zlib.crc32(k+data))
@@ -23,7 +23,7 @@ for n in (16,32,48,128):(ext/f'{n}.png').write_bytes(icon(n))
 (ext/'LICENSE').write_bytes((base/'LICENSE').read_bytes())
 def read(name):return (ext/name).read_text(encoding='utf8')
 html=read('library.html').replace('<link rel="stylesheet" href="app.css">','<style>'+read('app.css')+'</style>')
-scripts='\n'.join(read(name+'.mjs') for name in ('core','icons','demo','transfer','app'))
+scripts='\n'.join(read(name+'.mjs') for name in ('core','icons','demo','transfer','find','app'))
 scripts=re.sub(r'^import .*$', '',scripts,flags=re.M).replace('export ','').replace('const ext=!!globalThis.chrome?.runtime?.id','const ext=false')
 html=html.replace('<script type="module" src="app.mjs"></script>','<script type="module">'+scripts+'</script>')
 preview=out/'拾遗体验版.html'

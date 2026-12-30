@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "拾遗 · 知识目录",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "把浏览器书签、网页与摘录整理成可搜索的本地知识目录。",
   "permissions": ["activeTab","scripting"],
   "optional_permissions": ["bookmarks"],

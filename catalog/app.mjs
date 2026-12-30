@@ -1,6 +1,7 @@
-import {ext,db,events,tree,suggest,item,split,norm,site,indexRow,merge,portable,parseData,bookmarks} from './core.mjs'
+import {ext,db,events,tree,classify,item,split,norm,site,merge,portable,bookmarks} from './core.mjs'
 import {icons,icon} from './icons.mjs'
 import {samples} from './demo.mjs'
+import {documentFor,termsFor,lookup,neighbors} from './find.mjs'
 icons()
 const $=s=>document.querySelector(s), modal=$('#modal'),panel=$('#panel')
 const escape=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -12,7 +13,10 @@ let mode=previous.mode||'home',path=previous.path||'',demo=!ext,rows=[],live=[],
 const labels={home:'智能知识库',all:'全部收藏',star:'星标收藏',trash:'回收站',origins:'原始收藏夹',tags:'全部标签',search:'搜索结果'}
 const meta={'三维设计':[0,'cube'],'设计灵感':[1,'pen'],'开发技术':[2,'code'],'AI 工具':[3,'spark'],'摄影与后期':[4,'file']}
 const q=$('#query'),scope=$('#source'),sort=$('#sort')
-sort.value=previous.sort||'new'
+let focusTag='',paths,results=new Map(),browseOffset=-1,within=false
+const rankOption=new Option('相关度','rank')
+let normalSort=previous.sort||'new'
+sort.value=normalSort
 $('#rail').hidden=small()
 function toast(s){clearTimeout(timer);$('#toast').textContent=s;timer=setTimeout(()=>$('#toast').textContent='',2600)}
 function fail(e){
@@ -32,10 +36,11 @@ function show(title,html){
  modal.scrollTop=0
 }
 function remember(){
- if(!demo)try{localStorage.setItem(key,JSON.stringify({mode,path,sort:sort.value,scroll:$('#scroll').scrollTop}))}catch{}
+ if(!demo)try{localStorage.setItem(key,JSON.stringify({mode,path,sort:normalSort,scroll:$('#scroll').scrollTop}))}catch{}
 }
 function go(m,p=''){
  mode=m;path=p;q.value='';scope.value=''
+ focusTag='';browseOffset=-1;within=false
  if(small())$('#rail').hidden=true
  $('#scroll').scrollTop=0;render();remember()
 }
@@ -52,7 +57,9 @@ function rebuild(){
  rows=demo?examples:rows
  live=rows.filter(r=>!r.trash)
  dirs=tree(live);origins=groupBy(r=>[r.origin]);tags=groupBy(r=>r.tags)
- cache=new Map(rows.map(r=>[r.url,indexRow(r)]))
+ paths=new Map(live.map(r=>[r,[]]))
+ for(const [name,set] of dirs)for(const r of set)paths.get(r).push(name)
+ cache=new Map(live.map(r=>[r,documentFor(r,paths.get(r))]))
  const old=scope.value
  scope.replaceChildren(new Option('全部来源',''))
  for(const name of [...new Set(rows.map(r=>site(r.url)))].sort())scope.add(new Option(name,name))
@@ -122,6 +129,38 @@ function badge(url){
  const [bg,text]=s==='哔哩哔哩'?['#fa779b','哔']:s==='小红书'?['#f3485c','红']:s==='GitHub'?['#2a2e38',icon('code')]:s.includes('blender')?['#f38b35',icon('cube')]:s.includes('figma')?['#885ad9','F']:s==='抖音'?['#21232b','♪']:s.includes('react')?['#269cbd','R']:['#edf0f5',icon('link')]
  return '<i class="badge b'+bg.slice(1)+'">'+text+'</i>'
 }
+function hitText(s,words){
+ const text=s.normalize('NFKC')
+ const lower=norm(text)
+ let html='',last=0
+ for(const word of [...new Set(words)].sort((a,b)=>lower.indexOf(a)-lower.indexOf(b))){
+   const pos=lower.indexOf(word)
+   if(pos<last)continue
+   html+=escape(text.slice(last,pos))+'<mark>'+escape(text.slice(pos,pos+word.length))+'</mark>'
+   last=pos+word.length
+ }
+ return html+escape(text.slice(last))
+}
+function refine(list,search){
+ const wrap=$('#topics')
+ wrap.replaceChildren()
+ const chip=(label,active,fn)=>{
+   const b=btn(escape(label)+(active?icon('close'):''),()=>{fn();browseOffset=-1;render()},'topic')
+   b.setAttribute('aria-pressed',String(active))
+   wrap.append(b)
+ }
+ if(search&&mode==='dir')chip('仅在「'+path.split('/').at(-1)+'」',within,()=>{within=!within;focusTag=''})
+ if(mode==='trash'&&!search)return list
+ const freq=new Map()
+ for(const r of list)for(const t of r.tags)freq.set(t,(freq.get(t)||0)+1)
+ if(!freq.has(focusTag))focusTag=''
+ const top=[...freq].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'zh-CN')).slice(0,7)
+ if(!top.length)return list
+ wrap.insertAdjacentHTML('beforeend','<small>标签筛选</small>')
+ if(focusTag&&!top.some(([t])=>t===focusTag))top.unshift([focusTag,freq.get(focusTag)])
+ for(const [t,n] of top)chip(t+' · '+n,t===focusTag,()=>{focusTag=t===focusTag?'':t})
+ return focusTag?list.filter(r=>r.tags.includes(focusTag)):list
+}
 function render(){
  nav()
  const search=q.value.trim(),m=search?'search':mode
@@ -146,13 +185,35 @@ function render(){
    const b=btn(square(name)+'<span class="cut"><strong>'+escape(title)+'</strong><small>'+set.size+' 条收藏</small></span>',()=>go(type,name),'tile')
    b.title=name;folders.append(b)
  }
- const set=({dir:dirs,origin:origins,tag:tags})[m]?.get(path)
+ const set=search&&within&&mode==='dir'?dirs.get(path):({dir:dirs,origin:origins,tag:tags})[m]?.get(path)
  const list=set?[...set]:m==='trash'?rows.filter(r=>r.trash):m==='star'?live.filter(r=>r.star):live
- const terms=norm(search).split(/\s+/)
- matches=list.filter(r=>(!scope.value||scope.value===site(r.url))&&terms.every(t=>cache.get(r.url).includes(t)))
- matches.sort((a,b)=>sort.value==='name'?a.title.localeCompare(b.title,'zh-CN'):sort.value==='old'?a.created-b.created:b.created-a.created)
+ const phrase=norm(search),terms=termsFor(search)
+ results.clear()
+ if(search&&!rankOption.parentNode){sort.prepend(rankOption);sort.value='rank'}
+ if(!search&&rankOption.parentNode){rankOption.remove();sort.value=normalSort}
+ const candidates=list.filter(r=>{
+   if(scope.value&&scope.value!==site(r.url))return false
+   if(!search)return true
+   const hit=lookup(cache.get(r),terms,phrase)
+   if(hit)results.set(r,hit)
+   return !!hit
+ })
+ matches=refine(candidates,search)
+ matches.sort((a,b)=>sort.value==='rank'?results.get(b).score-results.get(a).score||b.created-a.created:sort.value==='name'?a.title.localeCompare(b.title,'zh-CN'):sort.value==='old'?a.created-b.created:b.created-a.created)
+ const again=$('#again')
+ again.hidden=!!search||!['home','dir','all'].includes(m)||matches.length<4
+ if(again.hidden)browseOffset=-1
+ if(browseOffset>=0){
+   const older=[...matches].sort((a,b)=>a.created-b.created).slice(0,Math.ceil(matches.length*.7))
+   browseOffset%=older.length
+   matches=older.concat(older).slice(browseOffset,browseOffset+Math.min(3,older.length))
+ }
+ again.innerHTML=icon('spark')+(browseOffset<0?'重新发现':'换一组')
+ $('#returnList').hidden=browseOffset<0
+ sort.parentElement.hidden=browseOffset>=0
  $('#count').textContent=matches.length
  $('#subtitle').textContent=m==='home'&&sort.value==='new'&&!scope.value?'最近收藏':m==='search'?'匹配收藏':'收藏列表'
+ if(browseOffset>=0)$('#subtitle').textContent='回顾早期收藏'
  const box=$('#list')
  shown=[]
  if(!matches.length){
@@ -165,7 +226,7 @@ function render(){
    }else $('.empty').append(btn('返回知识库',()=>go('home'),'outline'))
    return
  }
- box.innerHTML='<div class="thead"><span>名称</span><span class="tags">标签</span><span>来源</span><span class="date">收藏时间</span><span></span></div>'
+ box.innerHTML='<div class="thead"><span>名称</span><span class="tags">主题 / 标签</span><span>来源</span><span class="date">收藏时间</span><span></span></div>'
  more()
 }
 function more(){
@@ -176,6 +237,21 @@ function more(){
    const row=document.createElement('div');row.className='entry';row.tabIndex=0
    row.innerHTML='<span class="title">'+badge(r.url)+'<span class="cut">'+escape(r.title)+'</span></span><span class="tags">'+r.tags.slice(0,3).map(t=>'<span class="pill cut">'+escape(t)+'</span>').join('')+'</span><span class="src cut">'+escape(site(r.url))+'</span><span class="date">'+age(r.created)+'</span>'
    row.title=r.title+' · '+r.origin
+   if(!r.trash&&!r.tags.length){
+     const list=paths.get(r)
+     const labels=list.filter(p=>!list.some(v=>v.startsWith(p+'/'))).slice(0,2)
+     row.querySelector('.tags').innerHTML=labels.map(p=>'<span class="pill cut">'+escape(p.split('/').at(-1))+'</span>').join('')
+   }
+   const hit=results.get(r)
+   if(hit){
+     const {clue,words}=hit
+     const info=row.querySelector('.title .cut')
+     info.innerHTML=hitText(r.title,words)
+     const start=Math.max(0,clue.at-16)
+     const excerpt=clue.label==='标题'?(paths.get(r).join(' · ')||r.origin):clue.label+' · '+(start?'…':'')+clue.text.slice(start,start+80)
+     info.insertAdjacentHTML('beforeend','<small class="cut snippet">'+hitText(excerpt,words)+'</small>')
+     row.classList.add('hit')
+   }
    const b=btn(icon(r.trash?'trash':'star'),e=>{e.stopPropagation();return r.trash?edit(r):modify(r,{star:!r.star})},'star'+(r.star?' on':''))
    b.title=r.trash?'管理':r.star?'取消星标':'加入星标'
    row.append(b)
@@ -208,14 +284,21 @@ function edit(r){
  if(fresh&&mode==='dir')$('#dirs').value=path
  if(r){
    const extra=$('#extra')
-   if(!r.dirs.length)$('#dirs').placeholder=suggest(r).join('，')||'待归类'
+   if(!r.dirs.length){
+     const inferred=classify(r)
+     $('#dirs').placeholder=inferred.dirs.join('，')||'待归类'
+     const hint=document.createElement('small')
+     hint.className='why'
+     hint.textContent=inferred.reason+' · '+(inferred.dirs.join('、')||'可手动填写目录')
+     $('#dirs').after(hint)
+   }
    extra.innerHTML='<p class="help">原始位置 · '+escape(r.origin)+'</p>'
    if(r.snapshot)extra.insertAdjacentHTML('beforeend','<details><summary>文字快照</summary><pre>'+escape(r.snapshot)+'</pre></details>')
    if(!r.trash){
-     const related=live.filter(x=>x!==r&&(r.tags.some(t=>x.tags.includes(t))||[...dirs.values()].some(set=>set.has(r)&&set.has(x)&&set.size<live.length))).slice(0,3)
+     const related=neighbors(r,live,paths)
      if(related.length){
        extra.insertAdjacentHTML('beforeend','<h3>相关收藏</h3>')
-       for(const x of related)extra.append(btn(icon('file')+'<span class="cut">'+escape(x.title)+'</span>',()=>{
+       for(const {r:x,why} of related)extra.append(btn(icon('file')+'<span class="cut">'+escape(x.title)+'<small>'+escape(why)+'</small></span>',()=>{
          if(!panel.dataset.dirty||confirm('当前修改未保存，仍要查看相关收藏吗？'))edit(x)
        },'option'))
      }
@@ -256,8 +339,10 @@ $('#demo').onclick=toggleDemo
 $('#toggle').onclick=()=>{$('#rail').hidden=!$('#rail').hidden}
 $('main').addEventListener('click',e=>{if(small()&&!e.target.closest('#toggle'))$('#rail').hidden=true})
 $('#new').onclick=()=>edit()
-scope.onchange=sort.onchange=()=>{render();remember()}
-q.oninput=()=>{$('#scroll').scrollTop=0;render()}
+$('#again').onclick=()=>{browseOffset=browseOffset<0?0:browseOffset+3;render()}
+$('#returnList').onclick=()=>{browseOffset=-1;render()}
+scope.onchange=sort.onchange=()=>{if(!q.value.trim())normalSort=sort.value;browseOffset=-1;render();remember()}
+q.oninput=()=>{focusTag='';if(!q.value.trim())within=false;$('#scroll').scrollTop=0;render()}
 q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){if(small())$('#rail').hidden=true;$('.entry')?.focus()}}
 document.onkeydown=e=>{
  if(modal.open)return
@@ -330,7 +415,7 @@ function shareDialog(folder){
 $('#share').onclick=()=>shareDialog(path)
 $('#transfer').onclick=transfer
 $('#settings').onclick=()=>{
- show('设置','<p class="help">拾遗 · 知识目录 0.4.0</p><h3>数据与隐私</h3><p class="help">收藏、分类与搜索在本机运行。无账号、无后台上传。仅主动收藏时读取当前页的可见文本。迁移或卸载前请导出备份。</p><h3>目录规则</h3><p class="help">用标题、网址、标签和摘录匹配主题。手动指定目录优先。主题达到 20 条且子主题至少有 5 条时自动细分。</p><h3>键盘操作</h3><p class="help">Ctrl K 搜索 · ↑ ↓ 浏览 · 空格查看 · Esc 关闭</p><button class="outline" id="backup">导入与导出</button>')
+ show('设置','<p class="help">拾遗 · 知识目录 0.4.1</p><h3>数据与隐私</h3><p class="help">收藏、分类与搜索在本机运行。无账号、无后台上传。仅主动收藏时读取当前页的可见文本。迁移或卸载前请导出备份。</p><h3>目录规则</h3><p class="help">优先按标题匹配 20 类主题，再参考标签、原目录及已有文字。手动指定目录优先，清空后恢复自动分类。主题满 20 条后，可按至少 5 条的子主题或高频标签细分。</p><h3>键盘操作</h3><p class="help">Ctrl K 搜索 · ↑ ↓ 浏览 · 空格查看 · Esc 关闭</p><button class="outline" id="backup">导入与导出</button>')
  $('#backup').onclick=transfer
 }
 async function start(){
