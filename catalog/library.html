@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾遗 · 知识库</title><link rel="stylesheet" href="app.css">
+<body>
+<aside id="rail">
+<div class="brand"><span class="logo"></span>拾遗 <small>SHIYI</small></div>
+<label class="search"><i data-i="search"></i><input id="query" type="search" placeholder="搜索全部收藏" aria-label="搜索全部收藏"><kbd>Ctrl K</kbd></label>
+<nav id="nav"></nav>
+<div id="bottom">
+<button id="demo"><i data-i="spark"></i>体验示例库</button>
+<button id="transfer"><i data-i="swap"></i>导入与导出</button>
+<button id="settings"><i data-i="settings"></i>设置</button>
+</div></aside>
+<main>
+<header><button id="toggle" title="切换侧栏"><i data-i="sidebar"></i></button><span class="divider"></span><div id="crumbs"></div>
+<span id="mode"></span><button id="new" class="primary"><i data-i="plus"></i>添加收藏</button></header>
+<div id="scroll">
+<div class="content">
+<div class="heading"><h1 id="heading"></h1><span id="count"></span><button id="share" title="分享此目录"><i data-i="share"></i>分享目录</button></div>
+<div id="folders"></div>
+<div class="bar"><h2 id="subtitle"></h2><div class="spacer"></div>
+<label class="select"><i data-i="filter"></i><select id="source" aria-label="筛选来源"></select></label>
+<label class="select"><i data-i="sort"></i><select id="sort" aria-label="排序"><option value="new">最近收藏</option><option value="old">最早收藏</option><option value="name">名称排序</option></select></label>
+</div>
+<div id="list"></div>
+</div></div></main>
+<dialog id="modal"><div id="panel"></div></dialog><div id="toast" role="status"></div>
+<script type="module" src="app.mjs"></script></body></html>

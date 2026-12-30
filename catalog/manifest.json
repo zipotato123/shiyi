@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "拾遗 · 知识目录",
+  "version": "0.4.0",
+  "description": "把浏览器书签、网页与摘录整理成可搜索的本地知识目录。",
+  "permissions": ["activeTab","scripting"],
+  "optional_permissions": ["bookmarks"],
+  "incognito": "not_allowed",
+  "action": {"default_title":"拾遗 · 收藏或打开知识库","default_popup":"popup.html"},
+  "commands": {"_execute_action":{"suggested_key":{"default":"Alt+Shift+Y"}}},
+  "icons":{"16":"16.png","32":"32.png","48":"48.png","128":"128.png"},
+  "content_security_policy":{"extension_pages":"default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"}
+}
