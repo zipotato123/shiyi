@@ -90,6 +90,7 @@ def test(p):
     b.close()
 
 
-with TemporaryDirectory(dir=os.getenv('SHIYI_RUN'),ignore_cleanup_errors=True) as tmp, sync_playwright() as p:
-    d.root=Path(tmp)
-    test(p)
+if __name__=='__main__':
+    with TemporaryDirectory(dir=os.getenv('SHIYI_RUN'),ignore_cleanup_errors=True) as tmp, sync_playwright() as p:
+        d.root=Path(tmp)
+        test(p)

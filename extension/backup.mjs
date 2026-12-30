@@ -2,7 +2,7 @@ import {validateScript,exportScript} from './transcript.mjs'
 import {address,check,empty,equal,index,limits,stamp} from './model.mjs'
 
 export const maxBytes=32*1024*1024
-export const backup=db=>JSON.stringify({version:db.clips.some(c=>c.transcript)?2:1,exportedAt:new Date().toISOString(),...db},null,2)
+export const backup=db=>JSON.stringify({version:db.clips.some(c=>c.transcript?.method==='screen')?3:db.clips.some(c=>c.transcript)?2:1,exportedAt:new Date().toISOString(),...db},null,2)
 const validId=id=>typeof id==='string' && /^[\w-]{1,128}$/.test(id)
 const date=n=>Number.isSafeInteger(n)&&n>=0&&n<8640000000000000
 const str=(x,n)=>typeof x==='string' && x.length<=n
@@ -18,7 +18,7 @@ function fields(obj,spec){
   return Object.fromEntries(names.map(n=>[n,obj[n]]))
 }
 export function validate(raw){
-  check([1,2].includes(raw?.version),'备份版本不受支持')
+  check([1,2,3].includes(raw?.version),'备份版本不受支持')
   fields(raw,'version exportedAt projects sources clips')
   check(str(raw.exportedAt,40) && Number.isFinite(Date.parse(raw.exportedAt)),'导出日期错误')
   const db=empty(), maps={}
@@ -26,10 +26,11 @@ export function validate(raw){
     const map=maps[key]=new Map()
     check(Array.isArray(raw[key]),'备份列表格式错误')
     for(const item of raw[key]){
-      const hasScript=raw.version===2 && key==='clips' && Object.hasOwn(item??{},'transcript')
+      const hasScript=raw.version>=2 && key==='clips' && Object.hasOwn(item??{},'transcript')
       const v=fields(item,hasScript?spec+' transcript':spec)
       if(hasScript){
         v.transcript=structuredClone(validateScript(v.transcript))
+        check(v.transcript.method!=='screen'||raw.version===3,'画面识别结果需要 v3 备份')
         check(v.seconds===null && v.text==='','文字稿字段冲突')
       }
       check(validId(v.id) && !map.has(v.id),'记录 ID 无效或重复')

@@ -1,4 +1,4 @@
-export const methods={track:'网页字幕',file:'字幕文件',ai:'本地 AI'}
+export const methods={track:'网页字幕',file:'字幕文件',ai:'本地 AI',screen:'画面识别'}
 export const maxCues=20000
 export const maxChars=1000000
 const cap=360000000 // 100 hours, milliseconds

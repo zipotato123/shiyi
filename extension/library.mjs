@@ -1,5 +1,6 @@
 import {studio} from './studio.mjs'
-import {empty,save,remove} from './model.mjs'
+import {empty,save,remove,extract} from './model.mjs'
+import {biliLink} from './bili.mjs'
 import {read,observe,transaction,revert} from './storage.mjs'
 import {$,catalog,show,button,action,icon,el,notify,report,navigation} from './ui.mjs'
 import {editor} from './editor.mjs'
@@ -30,8 +31,8 @@ function toast(msg,steps){
     notify('已撤销')
   },'quiet'),button('关闭',()=>notify(''),'quiet'))
 }
-function video(tabId,row,focus,query=''){
-  const panel=open(row?'视频文字稿':'视频转文字')
+function video(tabId,row,focus,query='',guide){
+  const panel=open(guide?'视频攻略':row?'视频文字稿':'视频转文字')
   const commit=async(form,old)=>{
     const {data,result,undo}=await transaction(d=>save(d,form,old))
     load(data)
@@ -42,7 +43,20 @@ function video(tabId,row,focus,query=''){
     }
     return result
   }
-  studio(panel,{tabId,row,db,query,focus,save:commit,collect:commit}).catch(report)
+  studio(panel,{tabId,row,db,query,focus,save:commit,collect:commit,guide}).catch(report)
+}
+$('#quickGuide').onsubmit=e=>{
+  e.preventDefault()
+  const url=extract($('#guideUrl').value.trim())[0]
+  if(!url)return notify('请粘贴一条完整的视频链接')
+  const kind=$('#guideKind').value
+  const saved=rows.entries.find(({c})=>c.transcript&&(c.url===url||biliLink(url)&&biliLink(c.url)===biliLink(url))&&
+    (c.transcript.method!=='screen'||['auto','table'].includes(kind)))
+  video(null,saved,null,'',{url,kind})
+}
+$('#guideUrl').ondrop=e=>{
+  const link=e.dataTransfer.getData('text/uri-list').split('\n').find(t=>!t.startsWith('#'))
+  if(link){e.preventDefault();$('#guideUrl').value=link.trim()}
 }
 $('#video').onclick=()=>video()
 $('#video').prepend(icon('clock'))
@@ -85,7 +99,7 @@ function render(){
   const entries=rows.entries.filter(({c,site:s,type:k})=>
     (!filter || (filter==='*'?!c.projectIds.length:c.projectIds.includes(filter))) &&
     (!site.value||site.value===s) && (!type.value||type.value===k))
-  const total=show(entries,q.value,{groups:rows.groups,timeline:(row,ms,term)=>video(null,row,ms,term),edit:demo?null:edit,remove:erase,
+  const total=show(entries,q.value,{groups:rows.groups,timeline:(row,ms,term,guide)=>video(null,row,ms,term,guide),edit:demo?null:edit,remove:erase,
     blank:!db.clips.length && !q.value && !filter && !site.value && !type.value,
     reset,add:()=>edit(),demo:toggleDemo})
   $('h2').textContent=q.value?'搜索结果':filter==='*'?'未归类':db.projects.find(p=>p.id===filter)?.name||'全部片段'
@@ -144,6 +158,7 @@ async function toggleDemo(){
   $('#demo').lastChild.textContent=demo?'退出示例':'浏览示例'
   $('#banner').hidden=!demo
   $('#backup').hidden=$('#add').hidden=$('#video').hidden=demo
+  $('#quickGuide').hidden=demo
   notify('')
   filter=q.value=site.value=type.value=''
   load(demo?example():await read())
@@ -165,7 +180,7 @@ refresh().then(()=>{
   if(location.hash.startsWith('#script=')){
     const params=new URLSearchParams(location.hash.slice(1))
     const row=rows.entries.find(r=>r.c.id===params.get('script') && r.c.transcript)
-    if(row)video(null,row,params.has('ms')?Number(params.get('ms')):null,params.get('q')||'')
+    if(row)video(null,row,params.has('ms')?Number(params.get('ms')):null,params.get('q')||'',params.has('guide')?{kind:'auto'}:null)
   }
   if(location.hash)history.replaceState(null,'',location.pathname)
   performance.mark('ready')

@@ -3,9 +3,13 @@ import {clock,time as parseClock,methods,parseCaptions,exportScript,matching,fol
 import {check,parseTime,citation} from './model.mjs'
 import {button,el,marked} from './ui.mjs'
 import {biliLink,connectBili,recordBili} from './bili.mjs'
+import {guideView} from './guide-view.mjs'
+import {reviewTitle,buildGuide} from './guide.mjs'
+import {scanCards} from './frames.mjs'
 
 const mediaById=new Map()
-export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
+let visionCode='',speechCode=''
+export async function studio(panel,{tabId,row,db,query='',save,collect,focus,guide}){
   const modal=panel.closest('dialog')
   modal.classList.add('studio')
   const controller=new AbortController()
@@ -22,6 +26,13 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     <div id="ingest">
       <div id="trackBox">
         <p id="trackInfo"></p><div id="trackTools" class="tools"></div>
+      </div>
+      <div id="visionBox" hidden>
+        <strong>从画面提取测评表</strong>
+        <p>启动画面助手 start-vision.cmd。拾遗将跳转取样，把型号、价格和参数在本机配对。扫描时请勿操作原视频。</p>
+        <div class="tools"><input id="visionCode" type="password" maxlength="12" autocomplete="off" aria-label="画面助手连接码" placeholder="画面助手的 12 位连接码">
+        <button id="scan" class="primary">扫描参数卡</button></div>
+        <small id="latestRows"></small>
       </div>
       <div class="switches"><button id="useFile" aria-pressed="true">导入已有字幕</button><button id="useAI" aria-pressed="false">本地 AI 转写</button></div>
       <div id="files">
@@ -49,6 +60,13 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     <button id="partial" hidden>只转写已播放部分</button>
     <button id="interrupt" class="quiet" hidden>取消转写</button>
     <div id="timeline" hidden>
+      <div class="switches" id="guideBar" hidden><button id="showGuide">攻略</button><button id="showText">文字稿</button>
+        <div id="guideActions" class="tools">
+          <select id="guideMode" aria-label="整理方式"><option value="auto">自动选择</option><option value="steps">操作步骤</option><option value="chapters">章节要点</option><option value="table">测评表格</option></select>
+          <button id="copyGuide">复制攻略</button><button id="md">Markdown</button><button id="csv">导出 CSV</button>
+        </div>
+      </div>
+      <div id="guideBody" hidden></div>
       <div class="tools scriptTop"><strong id="summary"></strong><input type="search" id="within" placeholder="在文字稿中搜索" maxlength="160" aria-label="在文字稿中搜索">
       <button id="txt">TXT</button><button id="srt">SRT</button></div>
       <div id="lines"></div>
@@ -58,6 +76,8 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     </div>`
   const player=get('#player'), info=get('#progress'), film=get('#film'),url=get('#address')
   const within=get('#within'),lineBox=get('#lines'),group=get('#group'),tags=new Set(row?.projects)
+  get('#visionCode').value=visionCode
+  get('#code').value=speechCode
   const status=(text,bad=false)=>{
     info.textContent=text
     info.className=bad?'error':''
@@ -207,6 +227,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     more()
     lineBox.scrollTop=0
   }
+  const view=guideView(panel,{move,film,url,copy,status,changed:()=>{dirty=true;draw()}})
   function present(value){
     script=value
     dirty=!initial
@@ -215,10 +236,12 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     get('#ingest').hidden=true
     get('#connect').hidden=true
     get('#run').hidden=true
-    get('#saveScript').textContent=initial?'保存修改':'保存文字稿'
-    status(script.method==='ai'?'AI 可能听错，请核对专有名词和分句位置。':'')
+    const screen=script.method==='screen'
+    get('#saveScript').textContent=initial?'保存修改':screen?'保存对比表':guide?'保存攻略与文字稿':'保存文字稿'
+    status(screen?'来自画面采样，可能漏项或误读。列号按原画面从左向右排列。':script.method==='ai'?'AI 可能听错，请核对专有名词和分句位置。':'')
     drawTags()
     draw()
+    view(value,guide?.kind||(!initial&&screen?'table':null))
   }
   within.oninput=draw
   get('#saveScript').onclick=()=>run(async()=>{
@@ -283,7 +306,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
         get('#run').disabled=false
         get('#run').hidden=false
         get('#media').disabled=get('#useFile').disabled=false
-        get('#connect').disabled=get('#fromBili').disabled=false
+        get('#scan').disabled=get('#connect').disabled=get('#fromBili').disabled=false
         status('录音完成，请核对起始位置，再开始转写。')
       },signal)
       for(const el of tools.querySelectorAll('button,select'))el.disabled=true
@@ -295,7 +318,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
       get('#baseLabel').hidden=false
       get('#recordInfo').hidden=false
       get('#run').disabled=get('#media').disabled=get('#useFile').disabled=true
-      get('#connect').disabled=get('#fromBili').disabled=true
+      get('#scan').disabled=get('#connect').disabled=get('#fromBili').disabled=true
       record.textContent='停止录制'
       status('录制中 · 回到视频标签播放，完成后点停止录制。')
     }catch(e){status(e.name==='NotAllowedError'?'已取消共享或未授权录制':e.message,true)}
@@ -318,6 +341,7 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
           partial.onclick=()=>{partial.hidden=true;excerpt=true;finish()}
         }).finally(()=>{partial.hidden=true;partial.onclick=null}):recording||media
         const result=await transcribe(source,get('#code').value.trim(),get('#language').value,job.signal,status,videoIndex(),offset)
+        speechCode=get('#code').value.trim()
         job.signal.throwIfAborted()
         if(online){
           media=null
@@ -339,12 +363,47 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
   }
   get('#run').onclick=()=>recognize(false)
   get('#fromBili').onclick=()=>recognize(true)
+  get('#code').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)recognize(!get('#online').hidden&&!media&&!recording)}
+  const scan=()=>run(async()=>{
+    check(page&&biliLink(url.value.trim())===biliLink(page.url),'链接已更改，请重新连接 B 站')
+    const cancel=get('#interrupt'),job=new AbortController()
+    const abort=()=>job.abort(Error('已取消画面扫描'))
+    signal.addEventListener('abort',abort,{once:true})
+    cancel.onclick=abort
+    cancel.textContent='取消扫描'
+    cancel.hidden=cancel.disabled=false
+    get('#latestRows').textContent=''
+    status('正在连接本机画面助手…')
+    try{
+      const code=get('#visionCode').value.trim()
+      const result=await scanCards(page,videoIndex(),code,job.signal,status,rows=>{
+        get('#latestRows').textContent='最近识别 · '+rows.slice(-3).map(r=>r.型号).join('、')
+      })
+      job.signal.throwIfAborted()
+      visionCode=code
+      media=recording=null
+      player.pause()
+      player.removeAttribute('src')
+      player.load()
+      player.hidden=true
+      get('#filename').textContent='播放来源 · B 站'
+      present(result.script)
+      if(result.skipped)status('已跳过 '+result.skipped+' 个未能加载的画面。表格只含识别到的项目，请核对。')
+    }finally{
+      cancel.textContent='取消转写'
+      cancel.hidden=true
+      signal.removeEventListener('abort',abort)
+    }
+  })
+  get('#scan').onclick=scan
+  get('#visionCode').onkeydown=e=>{if(e.key==='Enter')scan()}
 
   function videoIndex(){return Number(get('#videoIndex')?.value||0)}
   const trackInfo=get('#trackInfo'),tools=get('#trackTools')
   function listTracks(){
     const video=page.videos[videoIndex()]
     const bili=!!biliLink(page.url)
+    get('#visionBox').hidden=!bili
     get('#online').hidden=!bili
     get('#fromBili').textContent=video.duration?'从头播放并转写 · '+clock(video.duration*1000):'从头播放并转写'
     get('#offset').value=clock(video.position*1000)
@@ -389,6 +448,35 @@ export async function studio(panel,{tabId,row,db,query='',save,collect,focus}){
     showPage(connected)
     status('')
   })
+  if(guide){
+    url.value=guide.url
+    let next
+    await run(async()=>{
+      status('打开原视频，正在检查可读字幕和测评信息…')
+      const connected=await connectBili(url.value,signal)
+      if(signal.aborted)return
+      showPage(connected)
+      const table=guide.kind==='table'||guide.kind==='auto'&&reviewTitle(page.title)
+      const track=get('select.track')
+      if(track){
+        try{
+          const result=await readTrack(page,videoIndex(),Number(track.value))
+          if(signal.aborted)return
+          if(!table||buildGuide(result,page.title,'table').rows.length>=2){present(result);return}
+        }catch{if(signal.aborted)return}
+      }
+      if(table){
+        status('测评视频 · 输入画面助手连接码，按回车自动整理对比表。也可以手动读取字幕。')
+        next=visionCode?scan:()=>get('#visionCode').focus()
+      }else{
+        mode(true)
+        status('未取得可用字幕。输入语音助手连接码，按回车从头播放并整理攻略。')
+        next=speechCode?()=>recognize(true):()=>get('#code').focus()
+      }
+    })
+    if(!signal.aborted)await next?.()
+    return
+  }
   trackInfo.textContent='粘贴 B 站完整视频链接后点「连接 B 站」，或从视频网页的拾遗图标进入。'
   if(tabId){
     try{

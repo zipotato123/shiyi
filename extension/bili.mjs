@@ -13,8 +13,9 @@ export function biliLink(raw){
 }
 
 export async function connectBili(raw,signal){
-  const link=biliLink(raw)
-  check(link,'请粘贴 B 站 www.bilibili.com/video/ 下的 BV 或 av 完整链接')
+  const short=raw.match(/^https:\/\/b23\.tv\/[a-zA-Z0-9]+(?=[?#]|$)/)?.[0]
+  const link=biliLink(raw)||short
+  check(link,'请粘贴 B 站视频网址或 b23.tv 短链。其他网站请从视频页的拾遗图标进入。')
   const ok=await chrome.permissions.request({origins:['https://www.bilibili.com/*']})
   check(ok,'未授权连接。也可自行打开视频，再点工具栏拾遗 → 视频转文字。')
   signal.throwIfAborted()
@@ -25,7 +26,7 @@ export async function connectBili(raw,signal){
       await new Promise(r=>setTimeout(r,500))
       signal.throwIfAborted()
       const page=await inspect(tab.id).catch(()=>null)
-      if(!page||biliLink(page.url)!==link||!page.videos[0]?.duration)continue
+      if(!page||!biliLink(page.url)||(!short&&biliLink(page.url)!==link)||!page.videos[0]?.duration)continue
       await inTab(tab.id,url=>{if(location.href===url)document.querySelector('video')?.pause()},page.url)
       return page
     }

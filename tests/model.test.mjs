@@ -108,7 +108,7 @@ test('非法类型、未知版本、伪造地址、重复 ID、孤立引用拒�
   const db=empty()
   put(db,{names:['设计']})
   for(const change of [
-    r=>r.version=3,r=>r.projects=null,r=>r.clips[0].seconds=false,r=>r.clips[0].seconds=-1,
+    r=>r.version=4,r=>r.projects=null,r=>r.clips[0].seconds=false,r=>r.clips[0].seconds=-1,
     r=>r.sources[0].site='other',r=>r.sources[0].url='javascript:alert(1)',r=>r.clips[0].url='data:text/plain,1',
     r=>r.clips[0].projectIds=['x'],r=>r.clips[0].sourceId='missing',r=>r.clips[0].note={},
     r=>r.clips.push(r.clips[0]),r=>r.sources[0].title='x'.repeat(1025)

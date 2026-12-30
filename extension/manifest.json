@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "拾遗 · 片段收藏",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "把网页摘录、视频字幕、本地转写与随手记留在本机，按用途找回每一步。",
   "permissions": ["activeTab", "scripting"],
   "optional_host_permissions": ["https://www.bilibili.com/*"],
@@ -12,6 +12,6 @@
   },
   "icons": { "16": "16.png", "32": "32.png", "48": "48.png", "128": "128.png" },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:17643; media-src blob:; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src http://127.0.0.1:17643 http://127.0.0.1:17644; media-src blob:; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'"
   }
 }

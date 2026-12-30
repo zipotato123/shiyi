@@ -1,0 +1,6 @@
+拾遗 · 画面助手 v0.3.0（Windows x64）
+
+解压到单独的可写文件夹。双击 start-vision.cmd。首次需联网从 PyPI 安装 RapidOCR、ONNX Runtime 等依赖到本目录 packages。以后可离线启动。保持窗口打开，使用显示的 12 位连接码，退出按 Ctrl+C。请勿共享连接码。
+在资料库粘贴 B 站视频链接，选择测评表格。按提示将连接码填到「画面助手」后开始。只处理有权使用的内容。画面在本机内存中处理，不保留图片。OCR 会误读数字或遗漏短暂画面，请点击时间复核。
+本助手与可选语音助手可独立运行，分别监听 127.0.0.1 的 17644 与 17643 端口。
+Python 3.14.3 嵌入包保留 runtime/LICENSE.txt。pip 25.3 使用 MIT 许可，许可见随包 wheel 内 pip-25.3.dist-info/licenses。安装依赖许可见各自 dist-info 目录。RapidOCR 使用 Apache-2.0，ONNX Runtime 使用 MIT。

@@ -1,3 +1,29 @@
+# v0.3.0 验收记录
+
+在 Windows x64 的独立浏览器配置中测试。自动化测试使用 Python、Playwright 和 Node，用户安装扩展时无需这些开发依赖。
+
+- 26 组 Node 测试通过。覆盖步骤与章节选择、口播报价、双产品同屏、多列价格定位、摄像头像素和充电功率区分、Wh 与 mAh、冲突价格留空、CSV 公式保护及备份版本检查。
+- 在线实测一条 17 分 14 秒、没有可读标准字幕的平板选购视频。Chrome 158 的临时测试副本预授 www.bilibili.com，在资料库提交链接，自动判定为测评，输入连接码，实际运行解压后的画面助手。扫描后得到 35 行，成功导出 CSV 和 v3 JSON。行数包含同系列的不同版本，未测全片召回率。多列小字和芯片后缀有误识别，密集汇总页会漏项。最后补充的 Wh 和尺寸解析通过离线用例及已采样 OCR 复查。正式发布包仍使用可选权限，未人工点击首次授权弹窗。
+- 解压正式扩展，在 Chromium 160 中通过离线攻略、导出 Markdown、编辑表格、搜索、字幕轨、播放定位、录音控制、备份恢复和 v0.2.1 原地升级测试。Chrome 158 和 Edge 143 离线基础测试通过。
+
+## 当前版本复测
+
+在独立构建目录提供可写的缓存路径。画面助手的构建需要联网获取嵌入式 Python 和 pip。首次启动再下载模型相关依赖。语音助手可沿用已有版本。
+
+```text
+node --test tests/model.test.mjs tests/transcript.test.mjs tests/guide.test.mjs
+python scripts/package_vision.py build-cache
+python scripts/package.py
+python -m zipfile -e dist/shiyi-v0.3.0.zip build-cache/release
+python tests/guide.py build-cache/release
+python tests/video.py build-cache/release
+python tests/player.py build-cache/release
+python tests/upgrade.py dist/shiyi-v0.2.1.zip dist/shiyi-v0.3.0.zip
+python tests/browser.py build-cache/release --brands
+```
+
+在线验收需用有权处理的测评视频。检查站点授权、暂停和恢复位置、价格列对应、点击时间、保存与 CSV 回读。测试配置与素材不随源码发布。
+
 # v0.2.1 验收记录
 
 Windows 11 x64，使用独立浏览器配置。测试机已有一个本地助手运行，AI 测试在副本中把回环端口改为 18754 或 18755，未停止原助手。发布包仍使用 17643。

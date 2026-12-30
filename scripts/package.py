@@ -15,11 +15,14 @@ manifest.json LICENSE 16.png 32.png 48.png 128.png folio.svg
 library.html popup.html style.css backup.mjs capture.mjs editor.mjs
 media.mjs studio.mjs transcript.mjs bili.mjs audio.mjs demux.mjs MPL.txt
 library.mjs model.mjs popup.mjs storage.mjs transfer.mjs ui.mjs
+guide.mjs guide-view.mjs compare.mjs frames.mjs
 """.split()
 source_files = """
 LICENSE README.md CONTRIBUTING.md docs/DATA.md docs/PRIVACY.md docs/TESTS.md
 .github/ISSUE_TEMPLATE/bug.md .github/ISSUE_TEMPLATE/feature.md
 scripts/assistant.py local/bridge.py local/start.cmd local/使用说明.txt
+scripts/package_vision.py local/vision.py local/setup_vision.py local/start-vision.cmd local/画面助手.txt
+tests/guide.py tests/guide.test.mjs
 tests/video.py tests/player.py tests/upgrade.py tests/transcript.test.mjs
 scripts/package.py tests/browser.py tests/performance.mjs tests/model.test.mjs
 """.split()
@@ -46,7 +49,8 @@ if __name__ == "__main__":
         raise ValueError("Extension exceeds 1 MiB")
     source = package(name+"-source.zip", base, source_files+["extension/"+n for n in extension_files])
     sums = [binary, source]
-    assistant=out/(name+"-ai-win-x64.zip")
-    if assistant.is_file():
-        sums.append(hashlib.sha256(assistant.read_bytes()).hexdigest()+"  "+assistant.name)
+    for kind in ("ai","vision"):
+        assistant=out/(name+"-"+kind+"-win-x64.zip")
+        if assistant.is_file():
+            sums.append(hashlib.sha256(assistant.read_bytes()).hexdigest()+"  "+assistant.name)
     (out/(name+"-SHA256SUMS.txt")).write_text("\n".join(sums)+"\n", encoding="ascii", newline="\n")

@@ -17,6 +17,13 @@
     <label class="search"><input id="query" type="search" placeholder="搜摘录、视频全文、备注或项目" aria-label="搜索"><kbd>/</kbd></label>
     <button class="primary" id="add">粘贴或新建</button>
   </header>
+  <form id="quickGuide">
+    <div class="guideLead"><strong>视频攻略</strong><small>自动识别操作步骤、章节要点或测评对比表</small></div>
+    <div class="tools"><input id="guideUrl" required autocomplete="off" maxlength="8192" aria-label="视频链接" placeholder="粘贴 B 站链接或分享文案，按回车整理">
+      <select id="guideKind" aria-label="攻略形式"><option value="auto">自动选择</option><option value="table">测评表格</option><option value="steps">操作步骤</option><option value="chapters">章节要点</option></select>
+      <button class="primary" type="submit">生成攻略</button></div>
+    <small>优先使用已存文字稿或字幕。配对后，本页可自动调用本机助手，关闭资料库即断开。</small>
+  </form>
   <div class="heading"><h2></h2><span id="total"></span>
     <select id="site" aria-label="按站点筛选"></select>
     <select id="type" aria-label="按类型筛选"><option value="">全部类型</option><option>网页摘录</option><option>视频文字稿</option><option>时间点</option><option>链接</option><option>纯文字</option></select>

@@ -148,9 +148,10 @@ function card(row,marks,opts,nested=false){
     const matched=matching(cues,marks)
     const lines=matched.length?matched:cues
     const term=marks.length && matched.length ? marks.filter(t=>lines.some(l=>norm(l.text).includes(t)||clock(l.start).includes(t))).slice(0,8).join(' '):''
-    const display=ms=>{
-      if(opts.timeline)return opts.timeline(row,ms,term)
+    const display=(ms,guide=false)=>{
+      if(opts.timeline)return opts.timeline(row,ms,term,guide?{kind:'auto'}:null)
       const params=new URLSearchParams({script:c.id,q:term})
+      if(guide)params.set('guide','1')
       if(ms!=null)params.set('ms',ms)
       return go(chrome.runtime.getURL('library.html#'+params))
     }
@@ -163,6 +164,7 @@ function card(row,marks,opts,nested=false){
     }
     const label=marks.length&&matched.length?'查看 '+matched.length+' 句匹配':'查看全文 · '+cues.length+' 句'
     excerpt.append(button(label+'  →',()=>display(null),'openScript quiet'))
+    excerpt.append(button(method==='screen'?'查看对比表':'查看攻略',()=>display(null,true),'openGuide quiet'))
     node.append(excerpt)
   }
   block('text','excerpt')
@@ -245,7 +247,7 @@ export function navigation(reset){
   q.spellcheck=false
   q.maxLength=256
   document.addEventListener('keydown',e=>{
-    if(e.isComposing || $('dialog[open]') || !box.checkVisibility())return
+    if(e.isComposing || $('dialog[open]') || !box.checkVisibility()||e.target.closest('#quickGuide'))return
     if(e.key==='Escape'){reset();q.focus();return}
     if(e.key==='/' && e.target!==q){e.preventDefault();q.focus();return}
     if(e.target.tagName==='SELECT'||e.target.tagName==='BUTTON')return

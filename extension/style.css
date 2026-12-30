@@ -242,3 +242,45 @@ dialog.studio{width:min(850px,96vw);padding:24px 30px;scrollbar-gutter:stable}
   #player{max-height:140px}
   .saveBar{bottom:-16px}
 }
+#quickGuide,#visionBox{margin:22px 0 16px;padding:17px 20px;border:1px solid #d5e5da;border-radius:16px;background:linear-gradient(112deg,#e4f1e8,#f1f5ea);color:var(--pine)}
+.guideLead,#guideBar,.stepTitle,.detail{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.guideLead strong{font-size:17px;letter-spacing:.05em}
+.guideLead strong:before{content:"";display:inline-block;margin:0 10px 0 1px;border:6px solid transparent;border-left:10px solid #387968;border-right:none}
+#quickGuide small,#visionBox small,.guideHint,.compareTools small{color:#506d60}
+#quickGuide .tools,#visionBox .tools{margin:10px 0 6px}
+#quickGuide :is(select,button){height:43px;padding-inline:16px;font-size:14px}
+#guideBar{margin:14px 0 12px}
+#guideActions{margin-left:auto}
+#guideActions button{background:#e7eee6;border:0;border-radius:8px;color:var(--pine);margin-bottom:3px}
+#guideActions button:hover{background:#d3e5d9}
+dialog.studio:has(.sheet){width:min(1220px,96vw)}
+.sheet,.outline{max-height:46vh;overflow:auto;border:1px solid #d8e1d9;border-radius:12px;background:white;overscroll-behavior:contain}
+.sheet table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums;text-align:left;white-space:nowrap}
+.sheet th,.sheet td{padding:10px 13px;border-bottom:1px solid #e6ebe6;background:white;max-width:280px;white-space:normal;min-width:max-content}
+.sheet th{position:sticky;top:0;z-index:2;color:#f5faf4;background:#295c50;white-space:nowrap;font-weight:500}
+.sheet td{white-space:nowrap}
+.sheet td:nth-child(2),.sheet td:last-child{white-space:normal;min-width:135px}
+.sheet td:nth-child(2){min-width:170px;font-weight:600;color:var(--pine)}
+.sheet td:nth-child(3){font-weight:600;color:#935310}
+.sheet tbody tr:nth-child(even) td{background:#f8faf6}
+.sheet tbody tr:is(:hover,:focus-within) td{background:#ecf5eb}
+.sheet td[tabindex]{cursor:text}
+.sheet td input{min-width:95px;padding:4px 7px}
+.sheet :is(th,td):nth-child(2){position:sticky;left:0;box-shadow:2px 0 2px #1a574610}
+.sheet th:nth-child(2){z-index:3}
+.compareTools,.guideHint{margin:9px 0;font-size:13px;display:flex}
+.outline{padding:0 18px 12px}
+.outline h4{color:var(--pine)}
+.guideSection{padding:12px 0;border-top:1px solid var(--line)}
+.seq{font:italic 20px Georgia;color:#9a6b35}
+.stepTitle strong,.detail span{flex:1;min-width:100px}
+.detail{margin:7px 0;color:#52635a;font-size:14px;align-items:baseline}
+.saveBar{z-index:5}
+@media(max-width:700px){
+  #quickGuide,#visionBox{padding:14px}
+  #guideUrl{flex-basis:100%}
+  #guideActions{margin:0}
+  #guideActions button{padding:6px}
+  .sheet :is(th,td):nth-child(2){position:static;min-width:130px}
+  .sheet th:nth-child(2){position:sticky;left:auto}
+}

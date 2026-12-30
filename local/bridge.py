@@ -9,12 +9,14 @@ import secrets
 import subprocess
 import threading
 import wave
+import sys
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT / 'engine'
 CLI = ENGINE / ('whisper-cli.exe' if os.name == 'nt' else 'whisper-cli')
 MODEL = ENGINE / 'model.bin'
-HOST, PORT = '127.0.0.1', 17643
+VISION = '--vision' in sys.argv
+HOST, PORT = '127.0.0.1', 17644 if VISION else 17643
 MAX_PCM = 2 * 60 * 60 * 16000 * 2
 CODE = secrets.token_hex(6)
 LOCK = threading.Lock()
@@ -45,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
     def valid(self):
         return (self.headers.get('Host') == f'{HOST}:{PORT}'
                 and re.fullmatch(r'chrome-extension://[a-p]{32}', self.headers.get('Origin',''))
-                and self.path in ['/pair','/speech'])
+                and self.path in ['/pair','/frame' if VISION else '/speech'])
 
     def reply(self, code, **obj):
         data = json.dumps(obj).encode('utf8') if obj else b''
@@ -69,8 +71,24 @@ class Handler(BaseHTTPRequestHandler):
         if not (self.valid() and code.isascii() and secrets.compare_digest(code, CODE)):
             return self.reply(403, error='请核对转写助手窗口里的本次连接码')
         if self.path == '/pair':
-            return self.reply(200, ready=True)
+            return self.reply(200, ready=True, vision=VISION)
         size = self.headers.get('Content-Length','')
+        if VISION:
+            if (not re.fullmatch('[0-9]{1,7}',size) or not 128<=int(size)<=2000000
+                    or self.headers.get('Content-Type')!='image/jpeg' or self.headers.get('Transfer-Encoding')):
+                return self.reply(400,error='仅支持 2 MB 以内的 JPEG 画面')
+            if not LOCK.acquire(blocking=False):
+                return self.reply(409,error='画面助手正在识别，请稍后重试')
+            try:
+                lines=recognize(reader,self.rfile.read(int(size)))
+                return self.reply(200,lines=lines)
+            except (BrokenPipeError,ConnectionResetError):
+                return
+            except Exception as exc:
+                print('OCR failed',type(exc).__name__,flush=True)
+                return self.reply(422,error='无法识别此画面')
+            finally:
+                LOCK.release()
         lang = self.headers.get('X-Language')
         if (not re.fullmatch('[0-9]{1,9}',size) or not 16000 <= int(size) <= MAX_PCM
                 or int(size)%2 or lang not in ['zh','en','ja','auto']
@@ -102,13 +120,17 @@ class LocalServer(ThreadingHTTPServer):
 
 
 if __name__ == '__main__':
-    if not CLI.is_file() or not MODEL.is_file():
+    if VISION:
+        sys.path[:0]=[str(ROOT),str(ROOT/'packages')]
+        from vision import engine,recognize
+        reader=engine()
+    elif not CLI.is_file() or not MODEL.is_file():
         raise SystemExit('Missing engine files. Please extract the entire ZIP.')
     try:
         server = LocalServer((HOST,PORT),Handler)
     except OSError:
-        raise SystemExit('Port 17643 is busy. Close the previous assistant before starting a new one.')
-    print('Shiyi 0.2.1  |  Whisper local  |  127.0.0.1:17643')
+        raise SystemExit(f'Port {PORT} is busy. Close the previous assistant before starting a new one.')
+    print('Shiyi 0.3.0  | ', 'RapidOCR' if VISION else 'Whisper', f' |  {HOST}:{PORT}')
     print('Connection code / 连接码: '+CODE,flush=True)
     print('Keep this window open. Press Ctrl+C to stop.',flush=True)
     try:
